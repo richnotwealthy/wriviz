@@ -1,4 +1,5 @@
 use nih_plug::prelude::*;
+use nih_plug_egui::{create_egui_editor, egui, EguiState};
 use std::sync::Arc;
 
 // ─── Params ──────────────────────────────────────────────────────────────────
@@ -11,6 +12,12 @@ struct GainPluginParams {
     // keep this id the same or saved presets will lose the value.
     #[id = "gain"]
     pub gain: FloatParam,
+
+    // EguiState stores the window size and open/closed state.
+    // #[persist] saves it in the DAW project (window reopens where you left it).
+    // It is NOT an audio parameter — no automation lane, no MIDI learn.
+    #[persist = "editor-state"]
+    pub editor_state: Arc<EguiState>,
 }
 
 impl Default for GainPluginParams {
@@ -39,6 +46,8 @@ impl Default for GainPluginParams {
             // 50ms logarithmic smoothing — prevents zipper noise when the
             // knob moves. Logarithmic smoothing is correct for gain values.
             .with_smoother(SmoothingStyle::Logarithmic(50.0)),
+            // EguiState::from_size returns Arc<EguiState> — no Arc::new() needed.
+            editor_state: EguiState::from_size(300, 150),
         }
     }
 }
@@ -111,8 +120,45 @@ impl Plugin for GainPlugin {
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
-        // No GUI yet — added in Task 6
-        None
+        create_egui_editor(
+            // Window state — must come from params so it persists
+            self.params.editor_state.clone(),
+            // "User state" passed into the update closure.
+            // We pass the whole params Arc so the GUI can read/write params.
+            self.params.clone(),
+            // initialize: called once when the editor window opens
+            |_ctx, _state| {},
+            // update: called every frame to draw the UI
+            // - egui_ctx: the egui drawing context
+            // - setter:   used to set param values (handles threading + undo)
+            // - params:   our Arc<GainPluginParams>
+            |egui_ctx, setter, params| {
+                egui::CentralPanel::default().show(egui_ctx, |ui| {
+                    ui.heading("Demo Gain");
+                    ui.add_space(8.0);
+
+                    // ParamSlider binds directly to a FloatParam and handles:
+                    // - Automation lane highlighting in the DAW
+                    // - Right-click → reset to default
+                    // - MIDI learn
+                    // - Drag to change value
+                    ui.add(nih_plug_egui::widgets::ParamSlider::for_param(
+                        &params.gain,
+                        setter,
+                    ));
+
+                    ui.add_space(4.0);
+
+                    // Display current value as dB text.
+                    // params.gain.value() returns the linear gain (no smoothing).
+                    // util::gain_to_db() converts it back to dB for display.
+                    ui.label(format!(
+                        "{:.2} dB",
+                        util::gain_to_db(params.gain.value())
+                    ));
+                });
+            },
+        )
     }
 }
 
