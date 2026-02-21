@@ -1,0 +1,18 @@
+[workspace]
+# "." = this crate is itself a workspace member; "xtask" = the build helper
+members = [".", "xtask"]
+resolver = "2"
+
+[package]
+name = "demo_gain"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+# cdylib = C-compatible dynamic library, required for VST3/CLAP
+crate-type = ["cdylib"]
+
+[dependencies]
+# assert_process_allocs = panics if you allocate on the audio thread (a common bug)
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", features = ["assert_process_allocs"] }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
