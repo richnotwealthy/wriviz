@@ -90,11 +90,23 @@ impl Plugin for GainPlugin {
 
     fn process(
         &mut self,
-        _buffer: &mut Buffer,
+        buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        // Audio passes through unchanged — we add processing in Task 5
+        // iter_samples() yields one sample frame at a time.
+        // Each frame = one sample per channel (L + R for stereo).
+        for channel_samples in buffer.iter_samples() {
+            // smoothed.next() returns the next interpolated gain value and
+            // advances the smoother by one sample.
+            // Call it once per frame (not per channel) for correct smoothing.
+            let gain = self.params.gain.smoothed.next();
+
+            for sample in channel_samples {
+                *sample *= gain;
+            }
+        }
+
         ProcessStatus::Normal
     }
 
