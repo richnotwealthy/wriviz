@@ -112,7 +112,7 @@ impl Plugin for GainPlugin {
             let gain = self.params.gain.smoothed.next();
 
             for sample in channel_samples {
-                *sample *= gain;
+                apply_gain(std::slice::from_mut(sample), gain);
             }
         }
 

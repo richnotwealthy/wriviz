@@ -31,7 +31,7 @@ The egui editor is registered via the `Editor` trait, provided by the `nih_plug_
 |------|------|-------|---------|------|
 | Gain | FloatParam | -30 to +30 | 0 | dB |
 
-- Stored as dB, converted to linear per buffer (`10^(db/20)`)
+- Stored as linear gain internally (nih-plug FloatParam standard); dB display handled by formatters
 - Wrapped in `Arc<GainPluginParams>` for shared access between audio and GUI threads
 
 ---
@@ -40,9 +40,8 @@ The egui editor is registered via the `Editor` trait, provided by the `nih_plug_
 
 In `process()` (called by the DAW each buffer):
 
-1. Read `params.gain.value()` in dB
-2. Convert to linear: `util::db_to_gain(gain_db)`
-3. For each channel, for each sample: `*sample *= gain_linear`
+1. For each sample frame, call `params.gain.smoothed.next()` to get the next interpolated linear gain value (advances the smoother by one sample)
+2. For each channel sample in the frame, call `apply_gain` with the sample wrapped via `std::slice::from_mut`
 4. Return `ProcessStatus::Normal`
 
 - Stereo in / stereo out
