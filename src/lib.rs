@@ -7,12 +7,39 @@ use std::sync::Arc;
 
 #[derive(Params)]
 struct GainPluginParams {
-    // Placeholder — gain param added in Task 4
+    // #[id = "gain"] is the stable preset ID. If you rename the field later,
+    // keep this id the same or saved presets will lose the value.
+    #[id = "gain"]
+    pub gain: FloatParam,
 }
 
 impl Default for GainPluginParams {
     fn default() -> Self {
-        Self {}
+        Self {
+            gain: FloatParam::new(
+                "Gain",
+                // Default: 0 dB = no change.
+                // util::db_to_gain converts dB → linear multiplier (the unit
+                // FloatParam uses internally).
+                util::db_to_gain(0.0),
+                // Skewed range: the knob feels logarithmic, which is natural
+                // for dB. Min/max are in linear gain, not dB.
+                FloatRange::Skewed {
+                    min: util::db_to_gain(-30.0),
+                    max: util::db_to_gain(30.0),
+                    factor: FloatRange::gain_skew_factor(-30.0, 30.0),
+                },
+            )
+            // Unit label shown in DAW
+            .with_unit(" dB")
+            // Display formatter: linear → dB string (2 decimal places)
+            .with_value_to_string(formatters::v2s_f32_gain_to_db(2))
+            // Input formatter: typed dB string → linear
+            .with_string_to_value(formatters::s2v_f32_gain_to_db())
+            // 50ms logarithmic smoothing — prevents zipper noise when the
+            // knob moves. Logarithmic smoothing is correct for gain values.
+            .with_smoother(SmoothingStyle::Logarithmic(50.0)),
+        }
     }
 }
 
@@ -91,6 +118,41 @@ impl ClapPlugin for GainPlugin {
 impl Vst3Plugin for GainPlugin {
     const VST3_CLASS_ID: [u8; 16] = *b"DemoGainLearning";
     const VST3_SUBCATEGORIES: &'static [Vst3SubCategory] = &[Vst3SubCategory::Fx];
+}
+
+// ─── Audio helper ────────────────────────────────────────────────────────────
+// Extracted as a pure function so it can be unit tested without a plugin host.
+fn apply_gain(buf: &mut [f32], gain: f32) {
+    for s in buf.iter_mut() {
+        *s *= gain;
+    }
+}
+
+// ─── Tests ───────────────────────────────────────────────────────────────────
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unity_gain_preserves_signal() {
+        let mut buf = [0.5_f32, -0.5, 0.0, 1.0];
+        apply_gain(&mut buf, 1.0);
+        assert_eq!(buf, [0.5, -0.5, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn zero_gain_silences_signal() {
+        let mut buf = [1.0_f32, -1.0, 0.5];
+        apply_gain(&mut buf, 0.0);
+        assert_eq!(buf, [0.0_f32, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn double_gain_doubles_amplitude() {
+        let mut buf = [0.5_f32];
+        apply_gain(&mut buf, 2.0);
+        assert!((buf[0] - 1.0).abs() < f32::EPSILON);
+    }
 }
 
 // Export the plugin in VST3 and CLAP formats.
