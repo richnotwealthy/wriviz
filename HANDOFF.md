@@ -1,27 +1,32 @@
-## Status: Complete — working VST3 plugin in Ableton Live
+## Status: In progress — renaming + planning Wriviz visualizer
 
-## What was built
-A stereo gain VST3 plugin in Rust using nih-plug. Single file (`src/lib.rs`), ~220 lines. Verified working in Ableton Live.
+## What was done this session
+- Brainstormed and designed **Wriviz**: an audio visualizer VST3/CLAP plugin for content creators
+- Renamed project from "Demo Gain" / `nih-plug-demo` to **Wriviz** / `wriviz`
+  - `Cargo.toml`: `name = "wriviz"`
+  - `bundler.toml`: `[wriviz]` / `name = "Wriviz"`
+  - `CLAUDE.md`: updated build commands and architecture docs
+- Design doc written: `docs/plans/2026-03-01-wriviz-design.md`
 
-Features:
-- Gain parameter: -30 to +30 dB, logarithmic skew, 50ms smoothing
-- Custom egui GUI: heading, ParamSlider, dB text readout
-- Exports both VST3 and CLAP formats
-- 3 unit tests (apply_gain helper)
-- Design doc + implementation plan in `docs/plans/`
+## What's next
+Implementation plan (to be written via writing-plans skill), then implement:
 
-## Final commit
-`5f36c23` — "fix: wire apply_gain into process(), correct design doc param domain"
+1. **Remove gain param** — strip `FloatParam gain`, `apply_gain()`, unit tests
+2. **Add sample buffer** — `Arc<Mutex<VecDeque<f32>>>` on plugin struct
+3. **Capture audio** — `process()` averages L+R, `try_lock` pushes to buffer
+4. **Visualizer trait + enum** — `trait Visualizer { name, draw }` + `VisualizerMode` enum
+5. **WaveformTrail** — 3D perspective projection via egui Painter, color gradient
+6. **Editor UI** — 600×400 window, tab strip at top, renders active visualizer
+7. **Rename types** — `GainPlugin` → `WrivizPlugin`, `GainPluginParams` → `WrivizParams`
+8. **Bundle + install** — `cargo xtask bundle wriviz --release`
 
-## Installed
-`~/Library/Audio/Plug-Ins/VST3/Demo Gain.vst3`
-
-## What's next (optional extensions)
-1. **VU meter** — `Arc<AtomicF32>` shared audio→GUI; introduces Rust atomics
-2. **Dry/wet mix** — second `FloatParam`; practice with multiple params
-3. **Custom knob** — draw a rotary knob in egui instead of a slider
+## Design summary
+- Pass-through plugin (audio unchanged); taps audio for display only
+- Shared buffer: `Arc<Mutex<VecDeque<f32>>>`, cap 8192 samples
+- Visualizer trait makes adding new visualizations a one-struct job
+- V1: WaveformTrail — 3D waveform ribbon using perspective projection in egui
 
 ## Re-deploy after code changes
 ```bash
-cargo xtask bundle demo_gain --release && cp -r "target/bundled/Demo Gain.vst3" ~/Library/Audio/Plug-Ins/VST3/
+cargo xtask bundle wriviz --release && cp -r "target/bundled/Wriviz.vst3" ~/Library/Audio/Plug-Ins/VST3/
 ```
