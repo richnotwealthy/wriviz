@@ -3,6 +3,53 @@ use nih_plug_egui::{create_egui_editor, egui, EguiState};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 
+// ─── Visualizer Trait ────────────────────────────────────────────────────────
+// Each visualization implements this trait. Adding a new visualization =
+// add a variant to VisualizerMode + a struct implementing this trait.
+
+trait Visualizer {
+    fn name(&self) -> &'static str;
+    fn draw(&self, ui: &mut egui::Ui, samples: &VecDeque<f32>);
+}
+
+// ─── Visualizer Modes ────────────────────────────────────────────────────────
+
+#[derive(Clone, Copy, PartialEq)]
+enum VisualizerMode {
+    WaveformTrail,
+    // Future: AmplitudeBars, AbstractShape, etc.
+}
+
+// ─── Editor State ────────────────────────────────────────────────────────────
+
+struct EditorState {
+    sample_buffer: Arc<Mutex<VecDeque<f32>>>,
+    active_mode: VisualizerMode,
+}
+
+// ─── WaveformTrail ───────────────────────────────────────────────────────────
+
+struct WaveformTrail;
+
+impl Visualizer for WaveformTrail {
+    fn name(&self) -> &'static str {
+        "Waveform Trail"
+    }
+
+    fn draw(&self, ui: &mut egui::Ui, _samples: &VecDeque<f32>) {
+        // Stub: just fill the area so we can verify wiring before adding math.
+        let rect = ui.available_rect_before_wrap();
+        ui.painter().rect_filled(rect, 0.0, egui::Color32::from_rgb(10, 20, 40));
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "WaveformTrail (stub)",
+            egui::FontId::proportional(16.0),
+            egui::Color32::WHITE,
+        );
+    }
+}
+
 // ─── Params ──────────────────────────────────────────────────────────────────
 
 #[derive(Params)]
@@ -99,11 +146,32 @@ impl Plugin for WrivizPlugin {
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         create_egui_editor(
             self.params.editor_state.clone(),
-            self.sample_buffer.clone(),
+            EditorState {
+                sample_buffer: self.sample_buffer.clone(),
+                active_mode: VisualizerMode::WaveformTrail,
+            },
             |_ctx, _state| {},
-            |_egui_ctx, _setter, _sample_buffer| {
-                // Placeholder — visualizer wired in Task 3.
-                let _ = _sample_buffer;
+            |egui_ctx, _setter, state| {
+                egui_ctx.request_repaint(); // drive continuous animation
+
+                egui::CentralPanel::default().show(egui_ctx, |ui| {
+                    // Tab strip — click to switch visualizers.
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(
+                            &mut state.active_mode,
+                            VisualizerMode::WaveformTrail,
+                            WaveformTrail.name(),
+                        );
+                    });
+
+                    ui.separator();
+
+                    // Draw the active visualizer.
+                    let guard = state.sample_buffer.lock().unwrap();
+                    match state.active_mode {
+                        VisualizerMode::WaveformTrail => WaveformTrail.draw(ui, &guard),
+                    }
+                });
             },
         )
     }
