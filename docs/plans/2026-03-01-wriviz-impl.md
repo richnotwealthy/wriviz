@@ -98,7 +98,7 @@ impl Plugin for WrivizPlugin {
             (),
             |_ctx, _state| {},
             |_egui_ctx, _setter, _state| {
-                // Placeholder — visualizer wired in Task 5.
+                // Placeholder — visualizer wired in Task 3.
             },
         )
     }
@@ -235,7 +235,7 @@ fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Edi
         self.sample_buffer.clone(),  // user state = the shared buffer
         |_ctx, _state| {},
         |_egui_ctx, _setter, _sample_buffer| {
-            // Placeholder — visualizer wired in Task 5.
+            // Placeholder — visualizer wired in Task 3.
         },
     )
 }
