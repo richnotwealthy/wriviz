@@ -1,6 +1,7 @@
 use nih_plug::prelude::*;
 use nih_plug_egui::{create_egui_editor, egui, EguiState};
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 
 // ─── Params ──────────────────────────────────────────────────────────────────
 
@@ -22,14 +23,25 @@ impl Default for WrivizParams {
 
 // ─── Plugin ──────────────────────────────────────────────────────────────────
 
+// 8192 samples ≈ 185ms at 44.1kHz — enough trail depth.
+const BUFFER_CAP: usize = 8192;
+
 struct WrivizPlugin {
     params: Arc<WrivizParams>,
+    sample_buffer: Arc<Mutex<VecDeque<f32>>>,
 }
 
 impl Default for WrivizPlugin {
     fn default() -> Self {
+        // Pre-fill to BUFFER_CAP so capacity is already allocated.
+        // process() will always pop_front + push_back, never growing.
+        let mut buf = VecDeque::with_capacity(BUFFER_CAP);
+        for _ in 0..BUFFER_CAP {
+            buf.push_back(0.0f32);
+        }
         Self {
             params: Arc::new(WrivizParams::default()),
+            sample_buffer: Arc::new(Mutex::new(buf)),
         }
     }
 }
@@ -60,21 +72,38 @@ impl Plugin for WrivizPlugin {
 
     fn process(
         &mut self,
-        _buffer: &mut Buffer,
+        buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
         _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        // Pass-through: audio is not modified.
+        for channel_samples in buffer.iter_samples() {
+            // Average all channels to a single mono sample for the visualizer.
+            let mut sum = 0.0f32;
+            let mut count = 0u32;
+            for sample in channel_samples {
+                sum += *sample;
+                count += 1;
+            }
+            let mono = if count > 0 { sum / count as f32 } else { 0.0 };
+
+            // try_lock: if the GUI thread holds the lock, skip this frame.
+            // A missing display sample is invisible; blocking would be catastrophic.
+            if let Ok(mut buf) = self.sample_buffer.try_lock() {
+                buf.pop_front();   // remove oldest (buffer stays at BUFFER_CAP)
+                buf.push_back(mono); // add newest
+            }
+        }
         ProcessStatus::Normal
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         create_egui_editor(
             self.params.editor_state.clone(),
-            (),
+            self.sample_buffer.clone(),
             |_ctx, _state| {},
-            |_egui_ctx, _setter, _state| {
+            |_egui_ctx, _setter, _sample_buffer| {
                 // Placeholder — visualizer wired in Task 3.
+                let _ = _sample_buffer;
             },
         )
     }
