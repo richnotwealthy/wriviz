@@ -18,27 +18,38 @@ cp -r "target/bundled/Wriviz.vst3" ~/Library/Audio/Plug-Ins/VST3/
 
 ## Architecture
 
-Everything is in `src/lib.rs` — one file, intentionally. This is a learning project.
+Idiomatic Rust module layout — each concern in its own file:
 
-**Three layers:**
+```
+src/
+  lib.rs                        # WrivizPlugin, Plugin/Clap/Vst3 impls, BUFFER_CAP, exports
+  params.rs                     # WrivizParams + Default
+  editor.rs                     # EditorState, create_editor() — tab strip UI
+  render.rs                     # perspective_factor, lerp_color + tests
+  visualizers/
+    mod.rs                      # Visualizer trait, VisualizerMode enum, re-exports
+    waveform_trail.rs           # WaveformTrail struct + Visualizer impl
+```
 
-1. **Params** (`WrivizParams`) — declares persisted (non-audio) state. `#[derive(Params)]` registers fields with nih-plug. Uses `#[persist = "..."]` for non-audio state (window size, active visualizer mode).
+**Module responsibilities:**
 
-2. **Plugin** (`WrivizPlugin`) — implements the `Plugin` trait (audio I/O layout, `process()`, `editor()`), plus `ClapPlugin` and `Vst3Plugin` for format-specific metadata. Audio thread and GUI thread share params and the sample buffer via `Arc`.
+- **`lib.rs`** — `WrivizPlugin` struct, `Plugin`/`ClapPlugin`/`Vst3Plugin` trait impls, `BUFFER_CAP` constant, `nih_export_*!` macros. Delegates editor creation to `editor::create_editor()`.
+- **`params.rs`** — `WrivizParams` with `#[derive(Params)]` and `#[persist = "..."]` for DAW-persisted state (window size).
+- **`editor.rs`** — `create_editor()` function called from `Plugin::editor()`. Owns `EditorState` (private), renders the active visualizer each frame, tab strip for switching modes.
+- **`render.rs`** — Pure rendering math (`perspective_factor`, `lerp_color`) with unit tests.
+- **`visualizers/`** — `Visualizer` trait + `VisualizerMode` enum in `mod.rs`. Each visualizer is a separate file (e.g. `waveform_trail.rs`). Adding a new visualization = new file + variant in `VisualizerMode`.
 
-3. **Editor** — returned from `editor()` via `create_egui_editor`. Renders the active visualizer each frame. Tab strip at top for switching visualizer modes.
-
-**Audio processing pattern:**
+**Audio processing** (`lib.rs`):
 - `buffer.iter_samples()` yields one sample frame at a time (L+R for stereo)
 - Wriviz is a pass-through — audio is not modified
 - Each frame, L+R are averaged to mono and pushed to the shared `Arc<Mutex<VecDeque<f32>>>` sample buffer
 - Audio thread uses `try_lock` — skips the write if GUI holds the lock (a dropped display frame is fine)
 - `assert_process_allocs` feature is enabled — the process will panic if memory is allocated on the audio thread
 
-**Visualizer pattern:**
+**Visualizer pattern** (`visualizers/`):
 - `Visualizer` trait: `name(&self) -> &'static str` + `draw(&self, ui, samples)`
 - `VisualizerMode` enum lists available modes; add a variant + impl to add a new visualization
-- Active mode persisted in params so DAW saves the user's last selection
+- Active mode stored in `EditorState` in `editor.rs`
 
 **Build system:** `cargo xtask bundle` (aliased in `.cargo/config.toml`) calls `nih_plug_xtask::main()` from `xtask/src/main.rs`. The bundle produces a `.vst3` directory at `target/bundled/`.
 
