@@ -11,10 +11,19 @@ cargo build
 # Run tests
 cargo test
 
-# Build and install the VST3 bundle to Ableton Live
+# Build release bundle and install to system VST3 folder
 cargo xtask bundle wriviz --release
 cp -r "target/bundled/Wriviz.vst3" ~/Library/Audio/Plug-Ins/VST3/
 ```
+
+## E2E Testing
+
+After code changes, verify end-to-end in Ableton Live:
+
+1. `cargo build` — dev build is sufficient; produces `target/bundled/Wriviz.vst3`
+2. In Ableton: Preferences → Plug-Ins → point VST3 custom folder to `target/bundled/`
+3. Rescan if needed, then drop Wriviz onto a track with audio
+4. Confirm: plugin UI opens, waveform trail animates with audio, tab strip responds to clicks
 
 ## Architecture
 
